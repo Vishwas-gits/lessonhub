@@ -1,20 +1,14 @@
 // API Client for LessonFoundry
-import { authService } from './services/authService';
 
 const API_BASE = '/api/v1';
 
-function authHeaders(extra = {}) {
-  const token = authService.getToken();
-  const headers = { ...extra };
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-  return headers;
+function requestHeaders(extra = {}) {
+  return { ...extra };
 }
 
 export async function fetchPresets() {
   const res = await fetch(`${API_BASE}/presets`, {
-    headers: authHeaders()
+    headers: requestHeaders()
   });
   if (!res.ok) throw new Error('Failed to load presets');
   return res.json();
@@ -23,7 +17,7 @@ export async function fetchPresets() {
 export async function uploadSourceText(name, text, documentId = null) {
   const res = await fetch(`${API_BASE}/sources/text${documentId ? `?document_id=${documentId}` : ''}`, {
     method: 'POST',
-    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    headers: requestHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ name, text })
   });
   if (!res.ok) {
@@ -41,7 +35,7 @@ export async function uploadSourceFile(file, name, documentId = null) {
 
   const res = await fetch(`${API_BASE}/sources/file`, {
     method: 'POST',
-    headers: authHeaders(),
+    headers: requestHeaders(),
     body: formData
   });
   if (!res.ok) {
@@ -54,7 +48,7 @@ export async function uploadSourceFile(file, name, documentId = null) {
 export async function createContract(contractData) {
   const res = await fetch(`${API_BASE}/contracts`, {
     method: 'POST',
-    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    headers: requestHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(contractData)
   });
   if (!res.ok) {
@@ -67,7 +61,7 @@ export async function createContract(contractData) {
 export async function generateLearningPack(contractId) {
   const res = await fetch(`${API_BASE}/packs/generate`, {
     method: 'POST',
-    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    headers: requestHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ contract_id: contractId })
   });
   if (!res.ok) {
@@ -79,7 +73,7 @@ export async function generateLearningPack(contractId) {
 
 export async function fetchPackDetails(packId) {
   const res = await fetch(`${API_BASE}/packs/${packId}`, {
-    headers: authHeaders()
+    headers: requestHeaders()
   });
   if (!res.ok) throw new Error('Failed to fetch pack details');
   return res.json();
@@ -88,7 +82,7 @@ export async function fetchPackDetails(packId) {
 export async function submitAssetDecision(versionId, decisionPayload) {
   const res = await fetch(`${API_BASE}/decisions/asset-versions/${versionId}`, {
     method: 'POST',
-    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    headers: requestHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(decisionPayload)
   });
   if (!res.ok) {
@@ -101,7 +95,7 @@ export async function submitAssetDecision(versionId, decisionPayload) {
 export async function submitQuestionDecision(versionId, decisionPayload) {
   const res = await fetch(`${API_BASE}/decisions/question-versions/${versionId}`, {
     method: 'POST',
-    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    headers: requestHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(decisionPayload)
   });
   if (!res.ok) {
@@ -114,7 +108,7 @@ export async function submitQuestionDecision(versionId, decisionPayload) {
 export async function regenerateQuizQuestion(questionId, payload = {}) {
   const res = await fetch(`${API_BASE}/questions/${questionId}/regenerate`, {
     method: 'POST',
-    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    headers: requestHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(payload)
   });
   if (!res.ok) {
@@ -127,7 +121,7 @@ export async function regenerateQuizQuestion(questionId, payload = {}) {
 export async function editQuizQuestion(questionId, payload) {
   const res = await fetch(`${API_BASE}/questions/${questionId}/edit`, {
     method: 'POST',
-    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    headers: requestHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(payload)
   });
   if (!res.ok) {
@@ -145,7 +139,7 @@ export async function fetchQuestionDiff(questionId, v1 = null, v2 = null) {
   if (params.length > 0) url += `?${params.join('&')}`;
 
   const res = await fetch(url, {
-    headers: authHeaders()
+    headers: requestHeaders()
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: 'Failed to fetch diff' }));
@@ -156,7 +150,7 @@ export async function fetchQuestionDiff(questionId, v1 = null, v2 = null) {
 
 export async function fetchStudentPack(packId) {
   const res = await fetch(`${API_BASE}/student/packs/${packId}`, {
-    headers: authHeaders()
+    headers: requestHeaders()
   });
   if (!res.ok) throw new Error('Failed to load student projection');
   return res.json();
@@ -165,7 +159,7 @@ export async function fetchStudentPack(packId) {
 export async function submitStudentQuiz(packId, answers) {
   const res = await fetch(`${API_BASE}/student/packs/${packId}/submit-quiz`, {
     method: 'POST',
-    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    headers: requestHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ answers })
   });
   if (!res.ok) {
@@ -178,7 +172,7 @@ export async function submitStudentQuiz(packId, answers) {
 export async function queryVoiceTutor(payload) {
   const res = await fetch(`${API_BASE}/student/voice/query`, {
     method: 'POST',
-    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    headers: requestHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(payload)
   });
   if (!res.ok) {
@@ -190,7 +184,7 @@ export async function queryVoiceTutor(payload) {
 
 export async function fetchStudentDashboard() {
   const res = await fetch(`${API_BASE}/student/dashboard`, {
-    headers: authHeaders()
+    headers: requestHeaders()
   });
   if (!res.ok) throw new Error('Failed to load student dashboard');
   return res.json();
@@ -198,7 +192,7 @@ export async function fetchStudentDashboard() {
 
 export async function fetchStudentMastery(packId) {
   const res = await fetch(`${API_BASE}/student/packs/${packId}/mastery`, {
-    headers: authHeaders()
+    headers: requestHeaders()
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: 'Failed to load mastery data' }));
@@ -212,7 +206,7 @@ export async function fetchTeacherAnalytics(packId = null) {
     ? `${API_BASE}/teacher/analytics/overview?pack_id=${encodeURIComponent(packId)}`
     : `${API_BASE}/teacher/analytics/overview`;
   const res = await fetch(url, {
-    headers: authHeaders()
+    headers: requestHeaders()
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: 'Failed to load teacher analytics' }));
@@ -226,7 +220,7 @@ export async function fetchTeacherStudentDetail(studentId, packId = null) {
     ? `${API_BASE}/teacher/analytics/student/${encodeURIComponent(studentId)}?pack_id=${encodeURIComponent(packId)}`
     : `${API_BASE}/teacher/analytics/student/${encodeURIComponent(studentId)}`;
   const res = await fetch(url, {
-    headers: authHeaders()
+    headers: requestHeaders()
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: 'Failed to load student diagnostic detail' }));

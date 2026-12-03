@@ -1,13 +1,13 @@
 from typing import Optional
 import urllib.parse
-from fastapi import APIRouter, HTTPException, Header, Cookie, Depends, status, Query
+from fastapi import APIRouter, HTTPException, Header, Cookie, Depends, Response, status, Query
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 from backend.database import get_db
 from backend.config import (
+    settings,
     is_google_oauth_configured,
-    get_effective_google_client_id,
-    get_effective_google_redirect_uri
+    get_effective_google_client_id
 )
 from backend.schemas.auth import (
     LoginRequest,
@@ -33,9 +33,24 @@ from backend.services.google_oauth_service import (
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
+
+def _set_session_cookie(response: Response, token: str, remember: bool = True) -> None:
+    response.headers["Cache-Control"] = "no-store"
+    response.set_cookie(
+        "lf_session",
+        token,
+        max_age=30 * 24 * 60 * 60 if remember else None,
+        httponly=True,
+        secure=settings.SESSION_COOKIE_SECURE,
+        samesite="lax",
+        path="/",
+    )
+
+
 @router.post("/register", response_model=LoginResponse, status_code=status.HTTP_201_CREATED)
 def register_endpoint(
     payload: RegisterRequest,
+    response: Response,
     db: Session = Depends(get_db)
 ):
     email = payload.email.strip().lower()
@@ -55,6 +70,7 @@ def register_endpoint(
             role=payload.role,
             student_id=payload.student_id
         )
+        _set_session_cookie(response, token)
         return LoginResponse(
             token=token,
             user_id=user.id,
@@ -83,6 +99,7 @@ def register_endpoint(
 @router.post("/login", response_model=LoginResponse)
 def login_endpoint(
     payload: LoginRequest,
+    response: Response,
     db: Session = Depends(get_db)
 ):
     ident = (payload.identifier or payload.email or "").strip()
@@ -107,6 +124,7 @@ def login_endpoint(
             password=password,
             expected_role=payload.role
         )
+        _set_session_cookie(response, token, remember=payload.remember_me)
         return LoginResponse(
             token=token,
             user_id=user.id,
@@ -172,7 +190,13 @@ def logout_endpoint(
     if credential:
         revoke_session(db, credential)
     response = RedirectResponse(url="/login", status_code=status.HTTP_302_FOUND)
-    response.delete_cookie("lf_session")
+    response.delete_cookie(
+        "lf_session",
+        path="/",
+        httponly=True,
+        secure=settings.SESSION_COOKIE_SECURE,
+        samesite="lax",
+    )
     return response
 
 
@@ -315,13 +339,15 @@ def google_oauth_callback_endpoint(
 
     # 5. Success: Store the session in an HTTP-only cookie instead of exposing it in the URL.
     redirect = RedirectResponse(url="/login?oauth=success", status_code=status.HTTP_302_FOUND)
+    redirect.headers["Cache-Control"] = "no-store"
     redirect.set_cookie(
         "lf_session",
         session_token,
         httponly=True,
-        secure=not (get_effective_google_redirect_uri().startswith("http://localhost")),
+        secure=settings.SESSION_COOKIE_SECURE,
         samesite="lax",
-        max_age=30 * 24 * 60 * 60
+        max_age=30 * 24 * 60 * 60,
+        path="/",
     )
     return redirect
 

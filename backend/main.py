@@ -50,15 +50,26 @@ app.add_middleware(
 
 @app.middleware("http")
 async def protect_cookie_authenticated_mutations(request, call_next):
-    if (
-        request.method in {"POST", "PUT", "PATCH", "DELETE"}
-        and request.cookies.get("lf_session")
-        and request.headers.get("origin") not in allowed_origins
-    ):
-        return JSONResponse(
-            status_code=403,
-            content={"detail": "Request origin is not allowed."}
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+        origin = request.headers.get("origin")
+        has_session_cookie = bool(request.cookies.get("lf_session"))
+        creates_session = request.url.path in {
+            f"{settings.API_V1_STR}/auth/login",
+            f"{settings.API_V1_STR}/auth/register",
+        }
+        uses_cookie_auth = (
+            has_session_cookie
+            and not request.headers.get("authorization")
+            and not creates_session
         )
+        if (
+            (uses_cookie_auth and origin not in allowed_origins)
+            or (creates_session and origin and origin not in allowed_origins)
+        ):
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "Request origin is not allowed."}
+            )
     return await call_next(request)
 
 # Include API Routers

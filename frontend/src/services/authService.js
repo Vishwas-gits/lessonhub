@@ -1,19 +1,21 @@
 // Authentication Service for LessonFoundry
-// Provides clean session management, role handling, registration, and token persistence.
+// Provides role handling, registration, and cookie-backed session management.
 
 const TOKEN_KEY = 'lf_auth_token';
 const USER_KEY = 'lf_auth_user';
 
 export const authService = {
-  getToken() {
+  clearLegacyTokens() {
     try {
-      return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY) || null;
-    } catch {
-      return null;
+      localStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(TOKEN_KEY);
+    } catch (error) {
+      console.warn('Legacy token cleanup failed', error);
     }
   },
 
   getCurrentUser() {
+    this.clearLegacyTokens();
     try {
       const raw = localStorage.getItem(USER_KEY) || sessionStorage.getItem(USER_KEY);
       if (!raw) return null;
@@ -31,12 +33,13 @@ export const authService = {
   },
 
   isAuthenticated() {
-    return Boolean(this.getToken() && this.getCurrentUser());
+    return Boolean(this.getCurrentUser());
   },
 
   async register(name, email, password, confirmPassword, role = 'teacher', studentId = null) {
     const res = await fetch('/api/v1/auth/register', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         name,
@@ -64,8 +67,8 @@ export const authService = {
       authenticated: true
     };
 
+    this.clearLegacyTokens();
     try {
-      localStorage.setItem(TOKEN_KEY, data.token);
       localStorage.setItem(USER_KEY, JSON.stringify(normalizedUser));
     } catch (e) {
       console.warn('Storage write failed', e);
@@ -76,12 +79,14 @@ export const authService = {
   async login(identifier, password, role = null, remember = true) {
     const res = await fetch('/api/v1/auth/login', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         identifier: identifier.trim(),
         email: identifier.trim(),
         password,
-        role: role ? role.toLowerCase() : null
+        role: role ? role.toLowerCase() : null,
+        remember_me: remember
       })
     });
 
@@ -103,13 +108,11 @@ export const authService = {
       authenticated: true
     };
 
+    this.clearLegacyTokens();
     try {
-      localStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem(USER_KEY);
-      sessionStorage.removeItem(TOKEN_KEY);
       sessionStorage.removeItem(USER_KEY);
 
-      storage.setItem(TOKEN_KEY, data.token);
       storage.setItem(USER_KEY, JSON.stringify(normalizedUser));
     } catch (e) {
       console.warn('Storage write failed', e);
@@ -119,20 +122,18 @@ export const authService = {
   },
 
   async logout() {
-    const token = this.getToken();
     try {
       await fetch('/api/v1/auth/logout', {
         method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : {}
+        credentials: 'same-origin'
       });
     } catch {
       // Local logout still proceeds if the server is unreachable.
     }
 
+    this.clearLegacyTokens();
     try {
-      localStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem(USER_KEY);
-      sessionStorage.removeItem(TOKEN_KEY);
       sessionStorage.removeItem(USER_KEY);
     } catch (e) {
       console.warn('Storage clear failed', e);

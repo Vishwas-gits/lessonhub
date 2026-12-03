@@ -24,6 +24,7 @@ class LoginRequest(BaseModel):
     identifier: Optional[str] = Field(None, description="User email or Student ID / Teacher ID")
     password: str = Field(..., description="User password")
     role: Optional[str] = Field(None, description="Target role: 'teacher' or 'student'")
+    remember_me: bool = True
 
 class LoginResponse(BaseModel):
     token: str

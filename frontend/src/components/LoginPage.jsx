@@ -93,7 +93,6 @@ export default function LoginPage({
     // 2. Check for OAuth callback parameters in window location
     if (typeof window !== 'undefined' && window.location.search) {
       const params = new URLSearchParams(window.location.search);
-      const oauthToken = params.get('oauth_token') || params.get('token');
       const oauthError = params.get('error');
       const oauthSuccess = params.get('oauth') === 'success';
 
@@ -104,12 +103,11 @@ export default function LoginPage({
         setLoading(true);
         setInfoMessage('Completing Google authentication...');
         window.history.replaceState({}, document.title, window.location.pathname);
-        localStorage.removeItem('lf_auth_token');
-        sessionStorage.removeItem('lf_auth_token');
+        authService.clearLegacyTokens();
         localStorage.removeItem('lf_auth_user');
         sessionStorage.removeItem('lf_auth_user');
 
-        fetch('/api/v1/auth/me')
+        fetch('/api/v1/auth/me', { credentials: 'same-origin' })
           .then(async (res) => {
             if (!res.ok) throw new Error('Failed to validate Google session.');
             const profile = await res.json();
@@ -119,34 +117,6 @@ export default function LoginPage({
             if (onLoginSuccess) onLoginSuccess(normalized);
           })
           .catch((err) => setError(err.message || 'Google authentication failed.'));
-      } else if (oauthToken) {
-        setLoading(true);
-        setInfoMessage('Completing Google authentication...');
-        window.history.replaceState({}, document.title, window.location.pathname);
-
-        // Authoritative profile validation
-        fetch('/api/v1/auth/me', {
-          headers: { Authorization: `Bearer ${oauthToken}` }
-        })
-          .then(async (res) => {
-            if (!res.ok) {
-              throw new Error('Failed to validate session from Google Sign-In.');
-            }
-            const profile = await res.json();
-            const normalized = { ...profile, authenticated: true };
-            const storage = rememberMe ? localStorage : sessionStorage;
-            storage.setItem('lf_auth_token', oauthToken);
-            storage.setItem('lf_auth_user', JSON.stringify(normalized));
-            if (onLoginSuccess) {
-              onLoginSuccess(normalized);
-            }
-          })
-          .catch((err) => {
-            setError(err.message || 'Google authentication failed. Please sign in again.');
-          })
-          .finally(() => {
-            setLoading(false);
-          });
       }
     }
   }, []);

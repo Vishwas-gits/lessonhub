@@ -294,7 +294,14 @@ AUTH_SECRET_KEY=replace_with_a_random_secret_at_least_32_characters_long
 
 # Comma-separated trusted browser origins.
 CORS_ORIGINS=http://localhost:5173,http://localhost:8000
+
+# Use secure cookies in production; set false only for local HTTP development.
+SESSION_COOKIE_SECURE=false
 ```
+
+Password and Google sign-ins use an HTTP-only `lf_session` cookie. Set
+`SESSION_COOKIE_SECURE=true` for HTTPS deployments; the false value above is
+for local HTTP development only.
 
 Existing database rows without an owner remain unassigned and are intentionally hidden
 from teacher-only APIs. Assign legacy resources to their verified owners before making

@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     GOOGLE_REDIRECT_URI: str = "http://localhost:8000/api/v1/auth/google/callback"
     AUTH_SECRET_KEY: str = ""
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:8000"
+    SESSION_COOKIE_SECURE: bool = True
     
     # Database
     SQLITE_DB_PATH: str = str(BASE_DIR / "lessonfoundry.db")

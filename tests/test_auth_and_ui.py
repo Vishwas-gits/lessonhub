@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from backend.main import app
 from backend.database import get_db, SessionLocal
+from backend.config import settings
 from backend.models import (
     User,
     UserSession,
@@ -161,6 +162,78 @@ def test_5_student_login_works(client):
     data = res.json()
     assert data["user"]["role"] == "student"
     assert data["user"]["email"] == email
+
+
+def test_password_login_uses_http_only_cookie_and_remember_preference(client, monkeypatch):
+    monkeypatch.setattr(settings, "SESSION_COOKIE_SECURE", False)
+    email = f"cookie_{uuid.uuid4().hex[:8]}@foundry.edu"
+    password = "CookieSession2026!"
+    registration = client.post("/api/v1/auth/register", json={
+        "name": "Cookie Session User",
+        "email": email,
+        "password": password,
+        "confirm_password": password,
+        "role": "teacher"
+    })
+    assert registration.status_code == 201
+    registration_cookie = registration.headers["set-cookie"].lower()
+    assert "lf_session=" in registration_cookie
+    assert "httponly" in registration_cookie
+    assert "samesite=lax" in registration_cookie
+    assert "max-age=2592000" in registration_cookie
+    assert "secure" not in registration_cookie
+    assert registration.headers["cache-control"] == "no-store"
+
+    client.cookies.clear()
+    login = client.post("/api/v1/auth/login", json={
+        "identifier": email,
+        "password": password,
+        "role": "teacher",
+        "remember_me": False
+    })
+
+    assert login.status_code == 200
+    cookie = login.headers["set-cookie"].lower()
+    assert "lf_session=" in cookie
+    assert "httponly" in cookie
+    assert "samesite=lax" in cookie
+    assert "max-age=" not in cookie
+    assert login.headers["cache-control"] == "no-store"
+    assert client.get("/api/v1/auth/me").status_code == 200
+
+    client.cookies.clear()
+    remembered_login = client.post("/api/v1/auth/login", json={
+        "identifier": email,
+        "password": password,
+        "role": "teacher",
+        "remember_me": True
+    })
+    assert remembered_login.status_code == 200
+    assert "max-age=2592000" in remembered_login.headers["set-cookie"].lower()
+
+
+def test_password_session_cookie_can_be_marked_secure(client, monkeypatch):
+    monkeypatch.setattr(settings, "SESSION_COOKIE_SECURE", True)
+    password = "SecureCookie2026!"
+    response = client.post("/api/v1/auth/register", json={
+        "name": "Secure Cookie User",
+        "email": f"secure_cookie_{uuid.uuid4().hex[:8]}@foundry.edu",
+        "password": password,
+        "confirm_password": password,
+        "role": "teacher"
+    })
+    assert response.status_code == 201
+    assert "secure" in response.headers["set-cookie"].lower()
+
+
+def test_auth_login_rejects_untrusted_browser_origin(client):
+    response = client.post(
+        "/api/v1/auth/login",
+        headers={"Origin": "https://attacker.example"},
+        json={"identifier": "nobody@example.com", "password": "invalid"}
+    )
+    assert response.status_code == 403
+
 
 # ==============================================================================
 # 6. INVALID LOGIN REJECTED

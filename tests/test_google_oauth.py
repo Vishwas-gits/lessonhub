@@ -33,6 +33,7 @@ def client():
 @pytest.fixture(autouse=True)
 def oauth_signing_key(monkeypatch):
     monkeypatch.setattr(settings, "AUTH_SECRET_KEY", "test-only-signing-key-with-at-least-32-characters")
+    monkeypatch.setattr(settings, "SESSION_COOKIE_SECURE", False)
 
 
 @pytest.fixture
