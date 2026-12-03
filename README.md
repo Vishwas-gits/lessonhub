@@ -151,14 +151,21 @@ flowchart TD
 | **Primary AI Provider** | **Groq API** (`openai/gpt-oss-20b`) | Ultra-low latency generation engine |
 | **Secondary AI Provider** | **Google Gemini** (`gemini-3.8-flash`) | Fallback and high-context reasoning engine |
 | **Authentication** | **JWT / HMAC + Google OAuth 2.0** | Cryptographically signed sessions with OAuth SSO |
-| **Testing** | **Pytest** + **HTTPX TestClient** | **151 automated test cases** covering all milestones and stress tests |
+| **Testing** | **Pytest** + **HTTPX TestClient** | **161 automated test cases** covering all milestones and production readiness |
 
 ---
 
 ## 📁 Repository Structure
 
 ```
-codeX/
+lessonhub/
+├── Caddyfile                    # HTTPS reverse proxy and security headers
+├── Dockerfile                   # Non-root production application image
+├── .dockerignore                # Excludes local secrets, data, and build artifacts
+├── compose.yaml                 # Single-host app, proxy, and persistent volumes
+├── .github/
+│   ├── dependabot.yml            # Weekly dependency and action updates
+│   └── workflows/ci.yml         # Backend, frontend, audit, and image build checks
 ├── backend/
 │   ├── api/                     # FastAPI route controllers
 │   │   ├── routes_auth.py       # Authentication & Google OAuth endpoints
@@ -209,7 +216,8 @@ codeX/
 │   │   └── index.css            # Global typography & design system tokens
 │   ├── package.json             # Frontend dependencies & Vite scripts
 │   └── vite.config.js           # Vite build & proxy settings
-├── tests/                       # Complete automated test suite (151 tests)
+├── tests/                       # Complete automated test suite (161 tests)
+│   ├── test_production_readiness.py # Config, health checks, and backup/restore
 │   ├── test_milestone0.py       # Baseline contract, grounding & injection tests
 │   ├── test_milestone1.py       # 7-asset pack & guardrail validation tests
 │   ├── test_milestone2.py       # Surgical regeneration & immutability tests
@@ -223,7 +231,11 @@ codeX/
 │   ├── test_round3_judge_stress.py # Stress scenarios under adversarial conditions
 │   └── test_final_judge_stress.py  # Final comprehensive judge evaluation suite
 ├── .env.example                 # Template for environment configuration
-├── lessonfoundry.db             # Local SQLite database (WAL mode)
+├── requirements.txt             # Runtime backend dependencies
+├── requirements-dev.txt         # Runtime and test dependencies
+├── scripts/
+│   ├── backup_sqlite.py         # Live-safe, integrity-checked database backup
+│   └── restore_sqlite.py        # Creates a verified restore candidate
 └── README.md                    # Project documentation
 ```
 
@@ -240,8 +252,8 @@ codeX/
 
 ### Step 1: Clone the Repository
 ```bash
-git clone https://github.com/vijaybabu2007/codeX.git
-cd codeX
+git clone https://github.com/Vishwas-gits/lessonhub.git
+cd lessonhub
 ```
 
 ---
@@ -257,11 +269,11 @@ python3 -m venv venv
 source venv/bin/activate
 ```
 
-Install backend dependencies:
+Install backend and test dependencies for local development:
 ```bash
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 ```
-*(Or install core dependencies directly: `pip install fastapi uvicorn pydantic pydantic-settings python-dotenv httpx pytest pytest-asyncio`)*
+The production image installs only runtime packages from `requirements.txt`.
 
 ---
 
@@ -277,6 +289,9 @@ cp .env.example .env
 
 Edit `.env` to configure your preferred LLM provider and API keys:
 ```env
+# Runtime environment: development locally; compose enforces production.
+APP_ENV=development
+
 # Choose active provider: 'groq' (ultra-fast) or 'gemini'
 LLM_PROVIDER=groq
 
@@ -335,7 +350,53 @@ npm run build
 
 ## 🚀 Running the Application
 
-### Option A: Unified Production Server (Recommended)
+### Production Deployment (Docker Compose)
+
+The included Compose stack is intended for a **single Linux host** with Docker
+Compose, a DNS name pointing to that host, and inbound TCP ports 80/443 open.
+Caddy terminates HTTPS automatically. FastAPI is private to the Compose network,
+and the SQLite database and Caddy certificates use persistent volumes.
+
+1. Copy `.env.example` to `.env`. Set `PUBLIC_DOMAIN`, a random `AUTH_SECRET_KEY`
+   (generate one with `python -c "import secrets; print(secrets.token_urlsafe(48))"`),
+   the active LLM API key, and `CORS_ORIGINS=https://your-domain`. Keep `.env`
+   private (`chmod 600 .env` on Linux); never commit it.
+2. Set `APP_ENV=production`. If Google sign-in is enabled, configure real OAuth
+   credentials and set `GOOGLE_REDIRECT_URI` to
+   `https://your-domain/api/v1/auth/google/callback`. Placeholder OAuth values
+   disable Google sign-in.
+3. Validate Compose configuration without printing secret values, then start:
+   ```bash
+   docker compose config --quiet
+   docker compose up -d --build
+   curl -fsS https://your-domain/health/ready
+   ```
+4. Create a live-safe SQLite backup and copy it to storage **outside this host**:
+   ```bash
+   docker compose exec -T app python -m scripts.backup_sqlite
+   ```
+   The command verifies SQLite integrity and writes to `/data/backups` in a
+   separate persistent volume. Schedule it regularly and export backups off-host.
+   Copy the generated file off-host with `docker compose cp app:/data/backups/<backup-file> ./backups/`.
+5. To rehearse or perform a restore, stop the app and create a new candidate;
+   this never overwrites the live database:
+   ```bash
+   docker compose stop app
+   docker compose run --rm --no-deps app python -m scripts.restore_sqlite \
+     --input /data/backups/<backup-file> \
+     --output /data/lessonfoundry-restored.sqlite3
+   ```
+   Validate the candidate in a separate staging environment. For a planned
+   recovery, set `SQLITE_DB_PATH=/data/lessonfoundry-restored.sqlite3` in `.env`
+   and restart with `docker compose up -d app`.
+
+This deployment is deliberately single-instance: SQLite on a shared filesystem
+is not a multi-replica database strategy. Move to a managed PostgreSQL service
+before horizontal scaling. Back up the database before applying schema changes.
+Existing ownerless records remain inaccessible to teachers until their ownership
+has been verified and assigned; do not bulk-assign them automatically.
+
+### Manual Single-Server Run (Local or Behind a Trusted TLS Proxy)
 FastAPI automatically serves both the backend API and the compiled React single-page application from port `8000`:
 ```bash
 .\venv\Scripts\python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
@@ -364,9 +425,9 @@ Open `http://localhost:5173` for the Vite development server with automatic prox
 
 ## 🧪 Automated Test Suite
 
-LessonFoundry includes **151 automated test cases** covering all milestones, classroom access, and judge stress scenarios.
+LessonFoundry includes **161 automated test cases** covering all milestones, production checks, and judge stress scenarios.
 
-### Run All 151 Tests:
+### Run All 161 Tests:
 ```bash
 .\venv\Scripts\python -m pytest -v
 ```
@@ -399,6 +460,8 @@ LessonFoundry includes **151 automated test cases** covering all milestones, cla
 | Method | Endpoint | Description | Access |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/health` | Healthcheck and active LLM provider report | Public |
+| `GET` | `/health/live` | Process liveness check | Public |
+| `GET` | `/health/ready` | Database readiness check | Public |
 | `POST` | `/api/v1/auth/register` | Register new user (Teacher or Student) | Public |
 | `POST` | `/api/v1/auth/login` | Authenticate with Email / Student ID | Public |
 | `GET` | `/api/v1/auth/google/login` | Initiates Google OAuth 2.0 authorization | Public |
@@ -445,4 +508,4 @@ LessonFoundry includes **151 automated test cases** covering all milestones, cla
 - **Track:** EduGenAI
 - **Project Name:** LessonFoundry (`codeX`)
 - **Submission Repository:** [https://github.com/vijaybabu2007/codeX](https://github.com/vijaybabu2007/codeX)
-- **Status:** All Milestones (0, 1, 2) Completed • 151 Tests Passing • Production Ready
+- **Status:** 161 Tests Passing • Production container template added • Staging rollout pending

@@ -11,6 +11,7 @@ venv/
 *.db
 *.db-wal
 *.db-shm
+/backups/
 
 # Node / Frontend
 frontend/node_modules/

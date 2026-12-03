@@ -1,5 +1,6 @@
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
+from urllib.parse import urlsplit
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -7,6 +8,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 class Settings(BaseSettings):
     PROJECT_NAME: str = "LessonFoundry"
     API_V1_STR: str = "/api/v1"
+    APP_ENV: str = "development"
     
     # LLM Provider Configuration ('groq' or 'gemini')
     LLM_PROVIDER: str = "groq"
@@ -39,6 +41,74 @@ class Settings(BaseSettings):
     )
 
 settings = Settings()
+
+
+def _is_placeholder(value: str) -> bool:
+    normalized = value.strip().lower()
+    return not normalized or any(
+        marker in normalized
+        for marker in ("your_", "placeholder", "change-me", "example", "generate_a_random_secret", "<")
+    )
+
+
+def validate_production_settings(config: Settings = settings) -> None:
+    environment = config.APP_ENV.strip().lower()
+    if environment not in {"development", "test", "production"}:
+        raise RuntimeError("APP_ENV must be development, test, or production")
+    if environment != "production":
+        return
+
+    errors = []
+    if len(config.AUTH_SECRET_KEY.strip()) < 32 or _is_placeholder(config.AUTH_SECRET_KEY):
+        errors.append("AUTH_SECRET_KEY must be a non-placeholder value of at least 32 characters")
+    if not config.SESSION_COOKIE_SECURE:
+        errors.append("SESSION_COOKIE_SECURE must be true")
+
+    origins = [origin.strip() for origin in config.CORS_ORIGINS.split(",") if origin.strip()]
+    if not origins:
+        errors.append("CORS_ORIGINS must contain at least one HTTPS origin")
+    for origin in origins:
+        parsed_origin = urlsplit(origin)
+        if (
+            parsed_origin.scheme != "https"
+            or not parsed_origin.netloc
+            or parsed_origin.path not in ("", "/")
+            or parsed_origin.query
+            or parsed_origin.fragment
+            or parsed_origin.username
+            or parsed_origin.password
+        ):
+            errors.append("Every CORS_ORIGINS entry must be an HTTPS origin without a path")
+            break
+
+    database_path = config.SQLITE_DB_PATH
+    if not any(path_type(database_path).is_absolute() for path_type in (Path, PurePosixPath, PureWindowsPath)):
+        errors.append("SQLITE_DB_PATH must be an absolute path in production")
+
+    provider = config.LLM_PROVIDER.strip().lower()
+    if provider == "groq":
+        if _is_placeholder(config.GROQ_API_KEY):
+            errors.append("GROQ_API_KEY is required when LLM_PROVIDER is groq")
+    elif provider == "gemini":
+        if _is_placeholder(config.GEMINI_API_KEY or config.GOOGLE_API_KEY):
+            errors.append("GEMINI_API_KEY or GOOGLE_API_KEY is required when LLM_PROVIDER is gemini")
+    else:
+        errors.append("LLM_PROVIDER must be either groq or gemini")
+
+    google_credentials = (
+        not _is_placeholder(config.GOOGLE_CLIENT_ID),
+        not _is_placeholder(config.GOOGLE_CLIENT_SECRET),
+    )
+    if any(google_credentials):
+        if not all(google_credentials):
+            errors.append("Google OAuth client ID and secret must both be configured with real values")
+        redirect_uri = urlsplit(config.GOOGLE_REDIRECT_URI.strip())
+        if redirect_uri.scheme != "https" or not redirect_uri.netloc:
+            errors.append("GOOGLE_REDIRECT_URI must use HTTPS when Google OAuth is configured")
+
+    if errors:
+        raise RuntimeError("Invalid production configuration: " + "; ".join(errors))
+
 
 def get_effective_gemini_api_key() -> str:
     """Returns GEMINI_API_KEY or GOOGLE_API_KEY from fresh .env, settings, or os.environ."""

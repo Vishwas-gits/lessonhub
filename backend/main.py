@@ -1,15 +1,14 @@
-import os
+import logging
 from pathlib import Path
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
-from backend.config import settings
-from backend.database import init_db
-
-# Initialize database schema immediately on import
-init_db()
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from backend.config import settings, validate_production_settings
+from backend.database import engine, init_db
 
 from backend.api.routes_source import router as source_router
 from backend.api.routes_contract import router as contract_router
@@ -22,8 +21,11 @@ from backend.api.routes_auth import router as auth_router
 from backend.api.routes_teacher_analytics import router as teacher_analytics_router
 from backend.api.routes_classroom import router as classroom_router
 
+logger = logging.getLogger(__name__)
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    validate_production_settings()
     init_db()
     yield
 
@@ -36,7 +38,7 @@ app = FastAPI(
 
 # CORS configuration
 cors_origins = [
-    origin.strip()
+    origin.strip().rstrip("/")
     for origin in settings.CORS_ORIGINS.split(",")
     if origin.strip()
 ]
@@ -98,6 +100,20 @@ def healthcheck():
         "model_configured": active_model,
         "sqlite_wal": True
     }
+
+@app.get("/health/live")
+def liveness_check():
+    return {"status": "ok"}
+
+@app.get("/health/ready")
+def readiness_check():
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+    except SQLAlchemyError as error:
+        logger.exception("Readiness check failed because the database is unavailable")
+        raise HTTPException(status_code=503, detail="Database is unavailable.") from error
+    return {"status": "ready", "database": "ok"}
 
 # Mount static frontend build if present
 frontend_dist = Path(__file__).resolve().parent.parent / "frontend" / "dist"
