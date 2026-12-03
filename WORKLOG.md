@@ -9,7 +9,7 @@ Use this file as a short handoff between project sessions. Add a dated entry aft
 - Verified `GET /health/ready` and `GET /` return HTTP 200. A CORS preflight for the tunnel origin also returned HTTP 200 with the expected allow-origin header.
 - The tunnel URL and Groq key are intentionally omitted. The tunnel origin was supplied at process startup; it is not a permanent application setting. A new tunnel URL requires updating the backend origin allowlist and restarting the backend.
 - No application source changes were made for the tunnel, and no new code commit was created in this session. The local `.env` is ignored by Git and must stay untracked.
-- The latest commit already on `Vishwas-gits/lessonhub` is `19509029166e89802f06b0b84a9c3d46d08c6672` (`Make logout tests independent from frontend build`). Earlier commits on that branch include classroom access (`f7e5b5f`) and production deployment preparation (`183f343`).
+- At the start of this session, the latest project-feature commit on `Vishwas-gits/lessonhub` was `19509029166e89802f06b0b84a9c3d46d08c6672` (`Make logout tests independent from frontend build`). Earlier commits include classroom access (`f7e5b5f`) and production deployment preparation (`183f343`). This work log was published separately in documentation commit `4892b97`.
 - Git workspace note: the checked-out `main` tracks `origin/main` (`vijaybabu2007/codeX`), while `lessonhub-publish` tracks `lessonhub/main`. Git reports no merge base between these branches, so inspect and reconcile changes deliberately before committing or pushing; do not force-push.
 
 ### Next steps
