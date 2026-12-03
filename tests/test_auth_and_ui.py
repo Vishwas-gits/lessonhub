@@ -22,6 +22,12 @@ from backend.models import (
 )
 from backend.services.source_service import create_source_document_and_version
 from backend.services.contract_service import create_objective_contract
+from backend.services.auth_service import register_user
+from backend.services.classroom_service import (
+    assign_pack_to_class,
+    create_class,
+    enroll_student,
+)
 from backend.schemas.contract import ContractCreate, ObjectiveItem
 
 @pytest.fixture
@@ -289,7 +295,7 @@ def test_7_teacher_cannot_access_student_inappropriate_endpoints(client):
         json={"pack_id": "dummy-pack-id", "question": "Explain this to me"}
     )
     assert res_voice.status_code == 403
-    assert "bypass mechanism" in res_voice.json()["detail"].lower()
+    assert "Student role required" in res_voice.json()["detail"]
 
 # ==============================================================================
 # 8. STUDENT CANNOT ACCESS TEACHER-ONLY ENDPOINTS
@@ -411,10 +417,35 @@ def test_10_student_approved_only_projection_remains_enforced(db: Session, clien
     db.add(ver2)
     db.flush()
     asset2.active_version_id = ver2.id
+
+    suffix = uuid.uuid4().hex[:8]
+    teacher, _ = register_user(
+        db,
+        name="Projection Test Teacher",
+        email=f"projection_teacher_{suffix}@school.edu",
+        password="pass123456",
+        confirm_password="pass123456",
+        role="teacher",
+    )
+    student, student_token = register_user(
+        db,
+        name="Projection Test Student",
+        email=f"projection_student_{suffix}@school.edu",
+        password="pass123456",
+        confirm_password="pass123456",
+        role="student",
+    )
+    pack.owner_id = teacher.id
     db.commit()
+    classroom, _ = create_class(db, teacher.id, "Projection Test Class")
+    enroll_student(db, classroom, student.email)
+    assign_pack_to_class(db, classroom, pack.id)
 
     # Fetch student projection
-    res = client.get(f"/api/v1/student/packs/{pack.id}")
+    res = client.get(
+        f"/api/v1/student/packs/{pack.id}",
+        headers={"Authorization": f"Bearer {student_token}"},
+    )
     assert res.status_code == 200
     proj = res.json()
 
@@ -429,11 +460,19 @@ def test_10_student_approved_only_projection_remains_enforced(db: Session, clien
 # ==============================================================================
 def test_11_voice_tutor_remains_approved_only(client, db: Session):
     """Test 11: Voice Tutor context strictly excludes unapproved drafts and teacher notes."""
+    _, student_token = register_user(
+        db,
+        name="Voice Access Student",
+        email=f"voice_access_{uuid.uuid4().hex[:8]}@school.edu",
+        password="pass123456",
+        confirm_password="pass123456",
+        role="student",
+    )
     # Query non-existent pack returns safe insufficient message or 404
     res = client.post("/api/v1/student/voice/query", json={
         "pack_id": f"fake_{uuid.uuid4().hex[:8]}",
         "question": "What is ATP?"
-    })
+    }, headers={"Authorization": f"Bearer {student_token}"})
     assert res.status_code in [404, 200]
     if res.status_code == 200:
         assert res.json()["confidence"] == "INSUFFICIENT"

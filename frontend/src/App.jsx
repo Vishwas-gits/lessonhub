@@ -7,6 +7,7 @@ import QuestionEditModal from './components/QuestionEditModal';
 import VersionDiffModal from './components/VersionDiffModal';
 import WarningAcknowledgementModal from './components/WarningAcknowledgementModal';
 import StudentPortal from './components/StudentPortal';
+import TeacherClassroom from './components/TeacherClassroom';
 import AlignmentMatrixView from './components/AlignmentMatrixView';
 import TeacherStudentPerformance from './components/TeacherStudentPerformance';
 import LoginPage from './components/LoginPage';
@@ -98,7 +99,11 @@ export default function App() {
   const [mode, setMode] = useState(() => ((authService.getCurrentUser()?.role || '').toUpperCase() === 'STUDENT' ? 'student' : 'teacher'));
   const [isPreviewMode, setIsPreviewMode] = useState(false);
   const [currentPath, setCurrentPath] = useState(() => window.location.pathname || '/');
-  const [teacherTab, setTeacherTab] = useState(() => (window.location.pathname === '/teacher/performance' ? 'performance' : 'studio'));
+  const [teacherTab, setTeacherTab] = useState(() => {
+    if (window.location.pathname === '/teacher/performance') return 'performance';
+    if (window.location.pathname === '/teacher/classes') return 'classes';
+    return 'studio';
+  });
   const [presets, setPresets] = useState([]);
 
   // Client-side route synchronization and browser history management
@@ -131,6 +136,10 @@ export default function App() {
             setMode('teacher');
             setIsPreviewMode(false);
             setTeacherTab('performance');
+          } else if (path === '/teacher/classes') {
+            setMode('teacher');
+            setIsPreviewMode(false);
+            setTeacherTab('classes');
           } else if (path === '/login' || path === '/register' || path === '/') {
             window.history.replaceState(null, '', '/teacher/dashboard');
             setCurrentPath('/teacher/dashboard');
@@ -183,7 +192,9 @@ export default function App() {
   const handleExitPreview = () => {
     setIsPreviewMode(false);
     setMode('teacher');
-    navigate(teacherTab === 'performance' ? '/teacher/performance' : '/teacher/dashboard');
+    navigate(teacherTab === 'performance'
+      ? '/teacher/performance'
+      : (teacherTab === 'classes' ? '/teacher/classes' : '/teacher/dashboard'));
   };
 
   const handleSignOut = async () => {
@@ -688,7 +699,9 @@ export default function App() {
         teacherTab={teacherTab}
         onSelectTeacherTab={(tab) => {
           setTeacherTab(tab);
-          navigate(tab === 'performance' ? '/teacher/performance' : '/teacher/dashboard');
+          navigate(tab === 'performance'
+            ? '/teacher/performance'
+            : (tab === 'classes' ? '/teacher/classes' : '/teacher/dashboard'));
         }}
       />
 
@@ -717,7 +730,7 @@ export default function App() {
                 </button>
               </div>
             )}
-            <StudentPortal packId={pack?.pack_id} />
+            <StudentPortal packId={pack?.pack_id} isPreviewMode={isPreviewMode} />
           </div>
         ) : teacherTab === 'performance' ? (
           <TeacherStudentPerformance
@@ -727,6 +740,8 @@ export default function App() {
               navigate('/teacher/dashboard');
             }}
           />
+        ) : teacherTab === 'classes' ? (
+          <TeacherClassroom />
         ) : (
         <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-8">
           {/* Preset Command Bar */}

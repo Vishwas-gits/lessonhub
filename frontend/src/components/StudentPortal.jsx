@@ -1,5 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { fetchStudentPack, submitStudentQuiz, fetchStudentDashboard, fetchStudentMastery } from '../api';
+import {
+  fetchStudentPack,
+  submitStudentQuiz,
+  fetchStudentDashboard,
+  fetchStudentMastery,
+  fetchStudentClasses,
+  joinStudentClass
+} from '../api';
 import {
   GraduationCap,
   CheckCircle2,
@@ -27,9 +34,14 @@ import MasteryProgress from './MasteryProgress';
 import ObjectiveMasteryCard from './ObjectiveMasteryCard';
 import NextLearningAction from './NextLearningAction';
 
-export default function StudentPortal({ packId }) {
+export default function StudentPortal({ packId, isPreviewMode = false }) {
   const [internalPackId, setInternalPackId] = useState(packId || null);
   const [dashboardData, setDashboardData] = useState(null);
+  const [studentClasses, setStudentClasses] = useState([]);
+  const [joinCode, setJoinCode] = useState('');
+  const [joiningClass, setJoiningClass] = useState(false);
+  const [classMessage, setClassMessage] = useState('');
+  const [classError, setClassError] = useState('');
   const [dashboardLoading, setDashboardLoading] = useState(false);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -64,8 +76,37 @@ export default function StudentPortal({ packId }) {
           console.warn('Dashboard fetch error', err);
         })
         .finally(() => setDashboardLoading(false));
+      if (!isPreviewMode) {
+        fetchStudentClasses()
+          .then(setStudentClasses)
+          .catch(err => setClassError(err.message));
+      }
     }
-  }, [internalPackId]);
+  }, [internalPackId, isPreviewMode]);
+
+  const handleJoinClass = async (event) => {
+    event.preventDefault();
+    const code = joinCode.trim();
+    if (!code || joiningClass || isPreviewMode) return;
+    setJoiningClass(true);
+    setClassError('');
+    setClassMessage('');
+    try {
+      await joinStudentClass(code);
+      setJoinCode('');
+      const [classes, dashboard] = await Promise.all([
+        fetchStudentClasses(),
+        fetchStudentDashboard()
+      ]);
+      setStudentClasses(classes);
+      setDashboardData(dashboard);
+      setClassMessage('You joined the class. Assigned learning packs are now available below.');
+    } catch (err) {
+      setClassError(err.message);
+    } finally {
+      setJoiningClass(false);
+    }
+  };
 
   // Load pack when internalPackId is set
   useEffect(() => {
@@ -157,6 +198,51 @@ export default function StudentPortal({ packId }) {
             </div>
           </div>
         </div>
+
+        {!isPreviewMode && (
+          <section className="premium-card p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-bold text-[#123C35]">My Classes</h2>
+                <p className="text-xs text-[#64748B] mt-1">
+                  Join a class with the code provided by your teacher.
+                </p>
+              </div>
+              <form onSubmit={handleJoinClass} className="flex w-full sm:max-w-md gap-2">
+                <input
+                  value={joinCode}
+                  onChange={(event) => setJoinCode(event.target.value)}
+                  maxLength={100}
+                  autoComplete="off"
+                  placeholder="Enter class join code"
+                  aria-label="Class join code"
+                  className="min-w-0 flex-1 px-3 py-2 rounded-xl border border-[#CBD5E1] text-xs font-mono"
+                />
+                <button
+                  type="submit"
+                  disabled={joiningClass || !joinCode.trim()}
+                  className="px-4 py-2 rounded-xl bg-[#123C35] text-white text-xs font-bold disabled:opacity-50"
+                >
+                  {joiningClass ? 'Joining...' : 'Join class'}
+                </button>
+              </form>
+            </div>
+            {classError && <p role="alert" className="text-xs text-rose-700">{classError}</p>}
+            {classMessage && <p role="status" className="text-xs text-emerald-700">{classMessage}</p>}
+            {studentClasses.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {studentClasses.map((classroom) => (
+                  <span
+                    key={classroom.id}
+                    className="px-3 py-1.5 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] text-xs font-semibold text-[#166534]"
+                  >
+                    {classroom.name} · {classroom.assigned_packs.length} pack(s)
+                  </span>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
 
         {/* Available Learning Packs Section */}
         <div className="space-y-4">

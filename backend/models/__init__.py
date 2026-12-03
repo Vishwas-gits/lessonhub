@@ -6,6 +6,7 @@ from backend.models.validation import ValidationReport
 from backend.models.decision import TeacherDecision
 from backend.models.user import User, UserSession
 from backend.models.mastery import ObjectiveMastery, StudentQuizAttempt
+from backend.models.classroom import LearningClass, ClassEnrollment, ClassPackAssignment
 
 __all__ = [
     "SourceDocument",
@@ -23,4 +24,7 @@ __all__ = [
     "UserSession",
     "ObjectiveMastery",
     "StudentQuizAttempt",
+    "LearningClass",
+    "ClassEnrollment",
+    "ClassPackAssignment",
 ]

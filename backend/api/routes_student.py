@@ -5,8 +5,8 @@ from backend.database import get_db
 from backend.auth.dependencies import (
     require_student,
     require_authenticated_user,
-    get_current_user_optional
 )
+from backend.auth.ownership import require_owned_pack
 from backend.models.user import User
 from backend.models.pack import LearningPack
 from backend.schemas.student import (
@@ -23,8 +23,18 @@ from backend.services.student_service import (
 )
 from backend.services.mastery_service import get_student_mastery
 from backend.services.voice_service import query_voice_tutor
+from backend.services.classroom_service import (
+    list_student_assigned_packs,
+    student_has_pack_access,
+)
 
 router = APIRouter(prefix="/student", tags=["Student Projection"])
+
+
+def _require_student_pack_access(db: Session, student_id: str, pack_id: str) -> None:
+    if not student_has_pack_access(db, student_id, pack_id):
+        raise HTTPException(status_code=404, detail="Learning pack not found.")
+
 
 @router.get("/dashboard")
 def get_student_dashboard(
@@ -37,7 +47,17 @@ def get_student_dashboard(
     - Lists available approved learning packs
     - Excludes teacher notes, draft assets, validation reports, and audit metadata
     """
-    packs = db.query(LearningPack).order_by(LearningPack.created_at.desc()).all()
+    if user.role.lower() == "student":
+        packs = list_student_assigned_packs(db, user.id)
+    elif user.role.lower() == "teacher":
+        packs = (
+            db.query(LearningPack)
+            .filter(LearningPack.owner_id == user.id)
+            .order_by(LearningPack.created_at.desc())
+            .all()
+        )
+    else:
+        raise HTTPException(status_code=403, detail="Unsupported user role.")
     available_packs = []
     for p in packs:
         try:
@@ -63,12 +83,20 @@ def get_student_dashboard(
 @router.get("/packs/{pack_id}", response_model=StudentPackResponse)
 def get_student_pack(
     pack_id: str,
-    user: Optional[User] = Depends(get_current_user_optional),
+    user: User = Depends(require_authenticated_user),
     db: Session = Depends(get_db)
 ):
     try:
+        if user.role.lower() == "student":
+            _require_student_pack_access(db, user.id, pack_id)
+        elif user.role.lower() == "teacher":
+            require_owned_pack(db, pack_id, user.id)
+        else:
+            raise HTTPException(status_code=403, detail="Unsupported user role.")
         # Server-enforced: only approved and override items are returned
         return get_student_approved_projection(db, pack_id)
+    except HTTPException:
+        raise
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve))
     except Exception as e:
@@ -82,6 +110,7 @@ def submit_student_quiz_endpoint(
     db: Session = Depends(get_db)
 ):
     student_id = user.id
+    _require_student_pack_access(db, student_id, pack_id)
     try:
         return score_student_quiz(db, pack_id, payload.answers, student_id=student_id)
     except ValueError as ve:
@@ -108,7 +137,10 @@ def get_student_mastery_endpoint(
     effective_student_id = user.id
 
     try:
+        _require_student_pack_access(db, user.id, pack_id)
         return get_student_mastery(db, pack_id, effective_student_id)
+    except HTTPException:
+        raise
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve))
     except Exception as e:
@@ -117,7 +149,7 @@ def get_student_mastery_endpoint(
 @router.post("/voice/query", response_model=StudentVoiceQueryResponse)
 def voice_tutor_query_endpoint(
     payload: StudentVoiceQueryRequest,
-    user: Optional[User] = Depends(get_current_user_optional),
+    user: User = Depends(require_student),
     db: Session = Depends(get_db)
 ):
     """
@@ -127,11 +159,7 @@ def voice_tutor_query_endpoint(
     - Answers concisely for browser SpeechSynthesis audio playback
     - Rejects teacher role bypass
     """
-    if user and user.role == "teacher":
-        raise HTTPException(
-            status_code=403,
-            detail="Access forbidden: Teachers cannot use Student Voice Tutor as a bypass mechanism."
-        )
+    _require_student_pack_access(db, user.id, payload.pack_id)
 
     try:
         return query_voice_tutor(db, payload)

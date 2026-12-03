@@ -77,6 +77,31 @@ def init_db():
                 {"version": "20261203_resource_ownership"}
             )
 
+        class_access_applied = conn.execute(
+            text("SELECT 1 FROM schema_migrations WHERE version = :version"),
+            {"version": "20261204_class_access"}
+        ).first()
+        if not class_access_applied:
+            for table_name in ("learning_classes", "class_enrollments", "class_pack_assignments"):
+                if not conn.execute(text(f"PRAGMA table_info({table_name})")).first():
+                    raise RuntimeError(f"Cannot migrate missing database table: {table_name}")
+            conn.execute(text(
+                "CREATE INDEX IF NOT EXISTS ix_learning_classes_owner_id "
+                "ON learning_classes (owner_id)"
+            ))
+            conn.execute(text(
+                "CREATE INDEX IF NOT EXISTS ix_class_enrollments_student_id "
+                "ON class_enrollments (student_id)"
+            ))
+            conn.execute(text(
+                "CREATE INDEX IF NOT EXISTS ix_class_pack_assignments_pack_id "
+                "ON class_pack_assignments (pack_id)"
+            ))
+            conn.execute(
+                text("INSERT INTO schema_migrations (version) VALUES (:version)"),
+                {"version": "20261204_class_access"}
+            )
+
 def get_db():
     db = SessionLocal()
     try:

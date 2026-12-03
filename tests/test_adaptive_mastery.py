@@ -12,6 +12,11 @@ from backend.models.pack import LearningPack, GeneratedAsset, AssetVersion
 from backend.models.quiz import QuizQuestion, QuizQuestionVersion
 from backend.models.mastery import ObjectiveMastery, StudentQuizAttempt
 from backend.services.auth_service import register_user
+from backend.services.classroom_service import (
+    assign_pack_to_class,
+    create_class,
+    enroll_student,
+)
 from backend.services.mastery_service import (
     determine_mastery_state,
     MasteryThresholds,
@@ -36,7 +41,7 @@ def test_db_session():
         db.close()
 
 
-def create_student_auth_headers(db: Session):
+def create_student_auth_headers(db: Session, pack_id=None):
     import uuid
 
     suffix = uuid.uuid4().hex[:8]
@@ -48,6 +53,21 @@ def create_student_auth_headers(db: Session):
         confirm_password="pass123456",
         role="student"
     )
+    if pack_id:
+        teacher, _ = register_user(
+            db,
+            name="Adaptive Test Teacher",
+            email=f"adaptive_teacher_{suffix}@school.edu",
+            password="pass123456",
+            confirm_password="pass123456",
+            role="teacher"
+        )
+        pack = db.query(LearningPack).filter(LearningPack.id == pack_id).first()
+        pack.owner_id = teacher.id
+        db.commit()
+        classroom, _ = create_class(db, teacher.id, "Adaptive Test Class")
+        enroll_student(db, classroom, user.email)
+        assign_pack_to_class(db, classroom, pack_id)
     return user, {"Authorization": f"Bearer {token}"}
 
 
@@ -254,7 +274,7 @@ def test_1_objective_level_score_calculation_is_correct(test_db_session):
     res = client.post(
         f"/api/v1/student/packs/{pack_id}/submit-quiz",
         json={"answers": answers},
-        headers=create_student_auth_headers(test_db_session)[1]
+        headers=create_student_auth_headers(test_db_session, pack_id)[1]
     )
     assert res.status_code == 200
     data_out = res.json()
@@ -322,7 +342,7 @@ def test_5_multiple_objectives_calculated_independently(test_db_session):
     res = client.post(
         f"/api/v1/student/packs/{pack_id}/submit-quiz",
         json={"answers": answers},
-        headers=create_student_auth_headers(test_db_session)[1]
+        headers=create_student_auth_headers(test_db_session, pack_id)[1]
     )
     assert res.status_code == 200
     perf = {item["objective_id"]: item for item in res.json()["objective_performance"]}
@@ -350,7 +370,7 @@ def test_6_recommendation_for_needs_practice_is_correct(test_db_session):
     res = client.post(
         f"/api/v1/student/packs/{pack_id}/submit-quiz",
         json={"answers": answers},
-        headers=create_student_auth_headers(test_db_session)[1]
+        headers=create_student_auth_headers(test_db_session, pack_id)[1]
     )
     rec = res.json()["recommended_action"]
     assert rec is not None
@@ -474,7 +494,7 @@ def test_10_mastery_persists_after_restart(test_db_session):
     db = test_db_session
     data = create_sample_mastery_pack(db)
     pack_id = data["pack"].id
-    student, headers = create_student_auth_headers(db)
+    student, headers = create_student_auth_headers(db, pack_id)
     student_id = student.id
 
     answers = {
@@ -552,8 +572,10 @@ def test_12_voice_tutor_integration_preserves_approved_only_context(test_db_sess
     monkeypatch.setattr(voice_service, "generate_voice_tutor_response", mock_voice_response)
 
     prompt = "Help me understand LO-02 because I am struggling with this objective."
+    student, headers = create_student_auth_headers(db, pack_id)
     res = client.post(
         "/api/v1/student/voice/query",
+        headers=headers,
         json={
             "pack_id": pack_id,
             "question": prompt,
@@ -586,7 +608,7 @@ def test_13_existing_quiz_scoring_remains_correct(test_db_session):
     res = client.post(
         f"/api/v1/student/packs/{pack_id}/submit-quiz",
         json={"answers": answers},
-        headers=create_student_auth_headers(test_db_session)[1]
+        headers=create_student_auth_headers(test_db_session, pack_id)[1]
     )
     assert res.status_code == 200
     res_json = res.json()
@@ -611,7 +633,7 @@ def test_14_edge_cases_handled_gracefully(test_db_session):
     pack_id = data["pack"].id
 
     # Submitting with empty answers dictionary
-    student_headers = create_student_auth_headers(db)[1]
+    student_headers = create_student_auth_headers(db, pack_id)[1]
     res = client.post(
         f"/api/v1/student/packs/{pack_id}/submit-quiz",
         json={"answers": {}},

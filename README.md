@@ -8,12 +8,12 @@
 
 | Name | Phone Number | Email Address |
 | :--- | :--- | :--- |
-| **VISHWAJITH S** | `+91 9363641200` | `vishwa.cse4@gmail.com` |
 | **VIJAY AB** | `+91 9042426460` | `vijaybabu392007@gmail.com` |
 | **SHANMUGANATHAN** | `+91 9487260768` | `sannathan07@gmail.com` |
+| **VISHWAJITH S** | `+91 9363641200` | `vishwa.cse4@gmail.com` |
 
 ---
-     GITHUB LINK:https://github.com/vijaybabu2007/codeX
+     GITHUB LINK:https://github.com/Vishwas-gits/lessonhub
   
 ## 🌟 Executive Summary
 
@@ -86,6 +86,7 @@ All generated materials pass through a rigorous, rule-based validation engine be
 
 ### 6. Role-Based Access Control & Google OAuth 2.0
 - **Distinct Portals:** Dedicated experiences for **Teachers** (pack creation, editing, guardrails, review) and **Students** (interactive study, quiz submission, mastery progress, voice tutor).
+- **Classroom Access:** Teachers can create classes, enroll students by email or student ID, and assign owned learning packs. Students can join with a teacher-issued code; student APIs expose only packs assigned to one of their active classes.
 - **Dual Authentication Modes:**
   - Standard Email / Password with Student ID support.
   - **Google OAuth 2.0 Single Sign-On** with cryptographic HMAC state verification and authoritative role preservation.
@@ -150,7 +151,7 @@ flowchart TD
 | **Primary AI Provider** | **Groq API** (`openai/gpt-oss-20b`) | Ultra-low latency generation engine |
 | **Secondary AI Provider** | **Google Gemini** (`gemini-3.8-flash`) | Fallback and high-context reasoning engine |
 | **Authentication** | **JWT / HMAC + Google OAuth 2.0** | Cryptographically signed sessions with OAuth SSO |
-| **Testing** | **Pytest** + **HTTPX TestClient** | **136 automated test cases** covering all milestones and stress tests |
+| **Testing** | **Pytest** + **HTTPX TestClient** | **151 automated test cases** covering all milestones and stress tests |
 
 ---
 
@@ -161,6 +162,7 @@ codeX/
 ├── backend/
 │   ├── api/                     # FastAPI route controllers
 │   │   ├── routes_auth.py       # Authentication & Google OAuth endpoints
+│   │   ├── routes_classroom.py  # Class enrollment, join codes & pack assignments
 │   │   ├── routes_contract.py   # System contracts and schemas
 │   │   ├── routes_decision.py   # Teacher approval & override decisions
 │   │   ├── routes_pack.py       # Pack generation & export endpoints
@@ -197,6 +199,7 @@ codeX/
 │   │   │   ├── RegenerateModal.jsx     # Single-item regeneration controller
 │   │   │   ├── RegisterPage.jsx        # Role-based user registration
 │   │   │   ├── StudentPortal.jsx       # Student study & interactive quiz view
+│   │   │   ├── TeacherClassroom.jsx    # Teacher class, student & pack management
 │   │   │   ├── ValidationBadge.jsx     # Status & severity chip indicator
 │   │   │   ├── VersionDiffModal.jsx    # Side-by-side visual revision diff
 │   │   │   ├── VoiceTutor.jsx          # Interactive speech-enabled tutor
@@ -206,12 +209,13 @@ codeX/
 │   │   └── index.css            # Global typography & design system tokens
 │   ├── package.json             # Frontend dependencies & Vite scripts
 │   └── vite.config.js           # Vite build & proxy settings
-├── tests/                       # Complete automated test suite (136 tests)
+├── tests/                       # Complete automated test suite (151 tests)
 │   ├── test_milestone0.py       # Baseline contract, grounding & injection tests
 │   ├── test_milestone1.py       # 7-asset pack & guardrail validation tests
 │   ├── test_milestone2.py       # Surgical regeneration & immutability tests
 │   ├── test_milestone2_step2.py # Warning acknowledgement, diffing & scoring
 │   ├── test_role_auth_routing.py# Role-based authorization & routing gates
+│   ├── test_classroom_access.py # Classroom enrollment and assigned-pack access
 │   ├── test_auth_and_ui.py      # Session lifecycle & multi-user isolation
 │   ├── test_google_oauth.py     # Google OAuth 2.0 end-to-end flows
 │   ├── test_adaptive_mastery.py # Adaptive mastery scoring & tier benchmarks
@@ -360,9 +364,9 @@ Open `http://localhost:5173` for the Vite development server with automatic prox
 
 ## 🧪 Automated Test Suite
 
-LessonFoundry includes **136 automated test cases** guaranteeing 100% deterministic reliability across all milestones and judge stress scenarios.
+LessonFoundry includes **151 automated test cases** covering all milestones, classroom access, and judge stress scenarios.
 
-### Run All 136 Tests:
+### Run All 151 Tests:
 ```bash
 .\venv\Scripts\python -m pytest -v
 ```
@@ -410,6 +414,12 @@ LessonFoundry includes **136 automated test cases** guaranteeing 100% determinis
 | `POST` | `/api/v1/student/quiz/submit` | Submit quiz answers & compute scores | Student |
 | `GET` | `/api/v1/student/mastery/{pack_id}` | Retrieve objective-level mastery tiers | Student |
 | `POST` | `/api/v1/student/voice/chat` | Context-bounded Voice Tutor interaction | Student |
+| `GET` | `/api/v1/teacher/classes` | List owned classes, enrollments & assigned packs | Teacher |
+| `POST` | `/api/v1/teacher/classes` | Create a class and issue a join code | Teacher |
+| `POST` | `/api/v1/teacher/classes/{class_id}/students` | Enroll an existing student by email or ID | Teacher |
+| `POST` | `/api/v1/teacher/classes/{class_id}/packs/{pack_id}` | Assign an owned learning pack to a class | Teacher |
+| `GET` | `/api/v1/student/classes` | List a student's enrolled classes | Student |
+| `POST` | `/api/v1/student/classes/join` | Join a class with a teacher-issued code | Student |
 | `GET` | `/api/v1/teacher/analytics/overview` | Class-wide student performance & mastery dashboard | Teacher |
 | `GET` | `/api/v1/teacher/analytics/student/{student_id}` | Individual student diagnostic dossier & attempts | Teacher |
 
@@ -435,4 +445,4 @@ LessonFoundry includes **136 automated test cases** guaranteeing 100% determinis
 - **Track:** EduGenAI
 - **Project Name:** LessonFoundry (`codeX`)
 - **Submission Repository:** [https://github.com/vijaybabu2007/codeX](https://github.com/vijaybabu2007/codeX)
-- **Status:** All Milestones (0, 1, 2) Completed • 136 Tests Passing • Production Ready
+- **Status:** All Milestones (0, 1, 2) Completed • 151 Tests Passing • Production Ready

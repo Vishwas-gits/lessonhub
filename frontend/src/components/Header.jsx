@@ -11,7 +11,8 @@ import {
   Eye,
   X,
   TrendingUp,
-  BarChart3
+  BarChart3,
+  Users
 } from 'lucide-react';
 
 export default function Header({
@@ -163,6 +164,20 @@ export default function Header({
                     {teacherTab === 'studio' && (
                       <span className="w-1.5 h-1.5 rounded-full bg-[#D4AF37] animate-pulse ml-0.5" />
                     )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onSelectTeacherTab && onSelectTeacherTab('classes')}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                      teacherTab === 'classes'
+                        ? 'bg-[#123C35] text-white border border-[#D4AF37]/40 shadow-sm'
+                        : 'text-emerald-100/80 hover:text-white hover:bg-white/5'
+                    }`}
+                    title="Manage classes, enrollments, join codes, and assigned packs"
+                  >
+                    <Users className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    <span>Classes</span>
                   </button>
 
                   <button

@@ -6,6 +6,15 @@ function requestHeaders(extra = {}) {
   return { ...extra };
 }
 
+async function requestJson(path, options = {}, fallbackMessage = 'Request failed') {
+  const res = await fetch(`${API_BASE}${path}`, options);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: fallbackMessage }));
+    throw new Error(err.detail || fallbackMessage);
+  }
+  return res.json();
+}
+
 export async function fetchPresets() {
   const res = await fetch(`${API_BASE}/presets`, {
     headers: requestHeaders()
@@ -77,6 +86,70 @@ export async function fetchPackDetails(packId) {
   });
   if (!res.ok) throw new Error('Failed to fetch pack details');
   return res.json();
+}
+
+export async function fetchTeacherPacks() {
+  return requestJson('/packs', { headers: requestHeaders() }, 'Failed to load learning packs');
+}
+
+export async function fetchTeacherClasses() {
+  return requestJson('/teacher/classes', { headers: requestHeaders() }, 'Failed to load classes');
+}
+
+export async function createTeacherClass(name) {
+  return requestJson('/teacher/classes', {
+    method: 'POST',
+    headers: requestHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ name })
+  }, 'Failed to create class');
+}
+
+export async function rotateTeacherClassJoinCode(classId) {
+  return requestJson(`/teacher/classes/${classId}/join-code`, {
+    method: 'POST',
+    headers: requestHeaders()
+  }, 'Failed to rotate join code');
+}
+
+export async function addStudentToClass(classId, identifier) {
+  return requestJson(`/teacher/classes/${classId}/students`, {
+    method: 'POST',
+    headers: requestHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ identifier })
+  }, 'Failed to add student');
+}
+
+export async function removeStudentFromClass(classId, studentId) {
+  return requestJson(`/teacher/classes/${classId}/students/${studentId}`, {
+    method: 'DELETE',
+    headers: requestHeaders()
+  }, 'Failed to remove student');
+}
+
+export async function assignPackToClass(classId, packId) {
+  return requestJson(`/teacher/classes/${classId}/packs/${packId}`, {
+    method: 'POST',
+    headers: requestHeaders()
+  }, 'Failed to assign learning pack');
+}
+
+export async function removePackFromClass(classId, packId) {
+  return requestJson(`/teacher/classes/${classId}/packs/${packId}`, {
+    method: 'DELETE',
+    headers: requestHeaders()
+  }, 'Failed to remove learning pack');
+}
+
+export async function fetchStudentClasses() {
+  return requestJson('/student/classes', { headers: requestHeaders() }, 'Failed to load classes');
+}
+
+export async function joinStudentClass(joinCode) {
+  return requestJson('/student/classes/join', {
+    method: 'POST',
+    headers: requestHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ join_code: joinCode })
+  }, 'Failed to join class');
 }
 
 export async function submitAssetDecision(versionId, decisionPayload) {
