@@ -497,8 +497,13 @@ def test_12_logout_invalidates_authentication_state(client):
     assert res_me1.status_code == 200
 
     # Logout
-    res_out = client.post("/api/v1/auth/logout", headers={"Authorization": f"Bearer {token}"})
-    assert res_out.status_code == 200
+    res_out = client.post(
+        "/api/v1/auth/logout",
+        headers={"Authorization": f"Bearer {token}"},
+        follow_redirects=False,
+    )
+    assert res_out.status_code == 302
+    assert res_out.headers["location"] == "/login"
 
     # Token is now invalid
     res_me2 = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})

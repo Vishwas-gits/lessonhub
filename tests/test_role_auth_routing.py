@@ -318,8 +318,13 @@ def test_logout_revokes_session(client):
     res_me1 = client.get("/api/v1/auth/me", headers=headers)
     assert res_me1.status_code == 200
 
-    res_out = client.post("/api/v1/auth/logout", headers=headers)
-    assert res_out.status_code == 200
+    res_out = client.post(
+        "/api/v1/auth/logout",
+        headers=headers,
+        follow_redirects=False,
+    )
+    assert res_out.status_code == 302
+    assert res_out.headers["location"] == "/login"
 
     res_me2 = client.get("/api/v1/auth/me", headers=headers)
     assert res_me2.status_code == 401
