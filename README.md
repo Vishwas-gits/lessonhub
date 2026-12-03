@@ -8,9 +8,9 @@
 
 | Name | Phone Number | Email Address |
 | :--- | :--- | :--- |
+| **VISHWAJITH S** | `+91 9363641200` | `vishwa.cse4@gmail.com` |
 | **VIJAY AB** | `+91 9042426460` | `vijaybabu392007@gmail.com` |
 | **SHANMUGANATHAN** | `+91 9487260768` | `sannathan07@gmail.com` |
-| **VISHWAJITH S** | `+91 9363641200` | `vishwa.cse4@gmail.com` |
 
 ---
      GITHUB LINK:https://github.com/vijaybabu2007/codeX
